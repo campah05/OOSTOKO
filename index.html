@@ -9,8 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="ALO OOS Toko">
   <title>ALO Pemenuhan OOS Toko</title>
 
-  <!-- Manifest & Ikon SVG Inline agar bisa diinstal tanpa file tambahan -->
-  <link id="pwaManifest" rel="manifest">
+  <link rel="manifest" href="./manifest.json">
   <link id="appleTouchIcon" rel="apple-touch-icon">
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -118,7 +117,7 @@
   /* ================= PWA / INSTALASI ================= */
   let deferredInstallPrompt = null;
 
-  (function setupPWA() {
+  (function setupIconAndSW() {
     const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
       <rect width="192" height="192" rx="36" fill="#1a73e8"/>
       <text x="96" y="88" font-family="Arial, sans-serif" font-size="44" font-weight="bold" fill="#ffffff" text-anchor="middle">ALO</text>
@@ -129,43 +128,10 @@
     const appleLink = document.getElementById('appleTouchIcon');
     if (appleLink) appleLink.href = iconDataUrl;
 
-    const manifestObj = {
-      name: 'ALO Pemenuhan OOS Toko',
-      short_name: 'ALO OOS Toko',
-      start_url: './',
-      scope: './',
-      display: 'standalone',
-      background_color: '#f4f6f9',
-      theme_color: '#1a73e8',
-      icons: [
-        { src: iconDataUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
-        { src: iconDataUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
-      ]
-    };
-
-    const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
-    const manifestUrl = URL.createObjectURL(manifestBlob);
-    document.getElementById('pwaManifest').href = manifestUrl;
-
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-      const swCode = `
-        const CACHE_NAME = 'alo-oos-toko-v1';
-        self.addEventListener('install', (event) => {
-          self.skipWaiting();
-        });
-        self.addEventListener('activate', (event) => {
-          event.waitUntil(self.clients.claim());
-        });
-        self.addEventListener('fetch', (event) => {
-          if (event.request.method !== 'GET') return;
-          event.respondWith(
-            fetch(event.request).catch(() => caches.match(event.request))
-          );
-        });
-      `;
-      const swBlob = new Blob([swCode], { type: 'application/javascript' });
-      const swUrl = URL.createObjectURL(swBlob);
-      navigator.serviceWorker.register(swUrl).catch(() => {});
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
     }
   })();
 

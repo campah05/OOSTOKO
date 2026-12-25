@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1a73e8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="ALO OOS Toko">
+  <title>ALO Pemenuhan OOS Toko</title>
+
+  <!-- Manifest & Ikon SVG Inline agar bisa diinstal tanpa file tambahan -->
+  <link id="pwaManifest" rel="manifest">
+  <link id="appleTouchIcon" rel="apple-touch-icon">
+
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body { background: #f4f6f9; color: #222; margin: 0; padding: 20px; }
+    .container { max-width: 1000px; margin: 0 auto; background: #fff; padding: 24px 28px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+    .header-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 2px solid #e8f0fe; padding-bottom: 12px; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 22px; color: #1a73e8; }
+    .btn-install { background: #5f6368; color: #fff; padding: 9px 15px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 13px; display: none; }
+    .btn-install:hover { background: #3c4043; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; margin-bottom: 16px; }
+    .card { background: #f9fafb; border: 1px solid #e0e4e8; border-radius: 8px; padding: 14px; }
+    label { display: block; font-weight: 600; font-size: 13px; margin-bottom: 6px; color: #333; }
+    .hint { font-size: 12px; color: #666; margin-top: 6px; line-height: 1.4; }
+    .file-badge { margin-top: 8px; font-size: 12px; padding: 6px 8px; border-radius: 5px; background: #eef2f6; color: #333; display: none; }
+    input[type="file"], input[type="text"], select { width: 100%; padding: 8px; background: #fff; border: 1px dashed #aaa; border-radius: 6px; cursor: pointer; margin-top: 4px; }
+    input[type="text"], select { border: 1px solid #ccc; border-style: solid; font-size: 12px; cursor: text; }
+    select { cursor: pointer; }
+    textarea { width: 100%; height: 120px; padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-family: monospace; font-size: 12px; resize: vertical; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
+    button { padding: 11px 18px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 14px; }
+    .btn-primary { background: #1a73e8; color: #fff; }
+    .btn-primary:hover { background: #1557b0; }
+    .btn-success { background: #188038; color: #fff; }
+    .btn-success:hover { background: #13632b; }
+    .btn-sheet { background: #0f9d58; color: #fff; }
+    .btn-sheet:hover { background: #0b7a43; }
+    button:disabled { background: #ccc; cursor: not-allowed; }
+    .stats { margin-top: 20px; background: #e8f0fe; border-left: 4px solid #1a73e8; padding: 14px; border-radius: 6px; display: none; }
+    .stats ul { margin: 8px 0 0 18px; padding: 0; font-size: 13px; line-height: 1.65; }
+    .debug-note { margin-top: 10px; font-size: 12px; color: #444; background: #fff; padding: 8px 10px; border-radius: 5px; border: 1px solid #d2e3fc; }
+    .table-wrap { margin-top: 18px; overflow-x: auto; max-height: 360px; border: 1px solid #e0e4e8; border-radius: 6px; display: none; }
+    table { border-collapse: collapse; width: 100%; font-size: 12px; }
+    th, td { border: 1px solid #e0e4e8; padding: 6px 8px; text-align: left; white-space: nowrap; }
+    th { background: #1a73e8; color: #fff; position: sticky; top: 0; }
+    .status { margin-top: 12px; font-size: 13px; font-weight: 600; line-height: 1.5; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header-bar">
+    <h1>ALO Pemenuhan OOS Toko</h1>
+    <button type="button" id="btnInstall" class="btn-install" onclick="installPWA()">Instal Aplikasi</button>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <label>1. Upload File OOS Toko (.xlsx / .xls / .csv) *</label>
+      <input type="file" id="fileOOS" accept=".xlsx,.xls,.csv" onchange="inspectOOSFile()">
+      <select id="sheetOOS" style="display:none;" onchange="refreshOOSBadge()"></select>
+      <div id="oosBadge" class="file-badge"></div>
+      <div class="hint">Kolom acuan: <b>B</b>=Kode Toko, <b>C</b>=PLU, <b>E</b>=Tag, <b>F</b>=Minor, <b>G</b>=PKM Toko, <b>I</b>=Stok Toko</div>
+    </div>
+
+    <div class="card">
+      <label>2. Upload File OH / On Hand (.xlsx / .xls / .csv) *</label>
+      <input type="file" id="fileOH" accept=".xlsx,.xls,.csv" onchange="inspectOHFile()">
+      <select id="sheetOH" style="display:none;" onchange="refreshOHBadge()"></select>
+      <div id="ohBadge" class="file-badge"></div>
+      <div class="hint">Kolom acuan: <b>A</b>=PLU, <b>Kolom ke-20 (T)</b>=Nilai OH (PLU tidak tercantum atau OH = 0 akan dihapus)</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <label>3. Pengecualian Item / PLU (Timpa Teks)</label>
+      <textarea id="excludePLU" placeholder="Tempel daftar PLU yang ingin dihapus (pisahkan dengan baris baru, koma, atau spasi)..."></textarea>
+      <div class="hint">PLU di Kolom C OOS Toko yang cocok di sini akan dihapus.</div>
+    </div>
+
+    <div class="card">
+      <label>4. Kode Toko Manual (Timpa Ratusan Kode Toko)</label>
+      <textarea id="manualStores" placeholder="Tempel ratusan Kode Toko di sini (pisahkan dengan baris baru, koma, atau spasi)..."></textarea>
+      <div class="hint">Jika diisi, hanya Kode Toko (Kolom B) yang cocok yang dipertahankan.</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom: 16px;">
+    <label>5. URL Apps Script Endpoint (Untuk Simpan ke Google Sheets)</label>
+    <input type="text" id="appsScriptUrl" value="https://script.google.com/macros/s/AKfycbwXAHLpWOwWMlP52qUihAgJrMlwPl__Rm6C5v-vy6g8S2Uw4xZ_0SPY4wNOTxf7444YrA/exec">
+    <div class="hint">Sudah terisi link Web App Anda. Bisa diganti sewaktu-waktu jika ada deployment baru.</div>
+  </div>
+
+  <div class="actions">
+    <button class="btn-primary" onclick="processData()">Proses &amp; Hitung QTY PICK</button>
+    <button class="btn-success" id="btnDownload" onclick="downloadExcel()" disabled>Download Excel (.xlsx)</button>
+    <button class="btn-sheet" id="btnSheet" onclick="saveSheet()" disabled>Simpan ke Google Sheets</button>
+  </div>
+
+  <div id="status" class="status"></div>
+
+  <div id="statsBox" class="stats">
+    <strong>Ringkasan Hasil Filter:</strong>
+    <ul id="statsList"></ul>
+    <div id="debugNote" class="debug-note"></div>
+  </div>
+
+  <div id="previewWrap" class="table-wrap">
+    <table id="previewTable"></table>
+  </div>
+</div>
+
+<script>
+  /* ================= PWA / INSTALASI ================= */
+  let deferredInstallPrompt = null;
+
+  (function setupPWA() {
+    const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+      <rect width="192" height="192" rx="36" fill="#1a73e8"/>
+      <text x="96" y="88" font-family="Arial, sans-serif" font-size="44" font-weight="bold" fill="#ffffff" text-anchor="middle">ALO</text>
+      <text x="96" y="136" font-family="Arial, sans-serif" font-size="26" font-weight="bold" fill="#e8f0fe" text-anchor="middle">OOS TOKO</text>
+    </svg>`;
+    const iconDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+
+    const appleLink = document.getElementById('appleTouchIcon');
+    if (appleLink) appleLink.href = iconDataUrl;
+
+    const manifestObj = {
+      name: 'ALO Pemenuhan OOS Toko',
+      short_name: 'ALO OOS Toko',
+      start_url: './',
+      scope: './',
+      display: 'standalone',
+      background_color: '#f4f6f9',
+      theme_color: '#1a73e8',
+      icons: [
+        { src: iconDataUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+        { src: iconDataUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+      ]
+    };
+
+    const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+    const manifestUrl = URL.createObjectURL(manifestBlob);
+    document.getElementById('pwaManifest').href = manifestUrl;
+
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      const swCode = `
+        const CACHE_NAME = 'alo-oos-toko-v1';
+        self.addEventListener('install', (event) => {
+          self.skipWaiting();
+        });
+        self.addEventListener('activate', (event) => {
+          event.waitUntil(self.clients.claim());
+        });
+        self.addEventListener('fetch', (event) => {
+          if (event.request.method !== 'GET') return;
+          event.respondWith(
+            fetch(event.request).catch(() => caches.match(event.request))
+          );
+        });
+      `;
+      const swBlob = new Blob([swCode], { type: 'application/javascript' });
+      const swUrl = URL.createObjectURL(swBlob);
+      navigator.serviceWorker.register(swUrl).catch(() => {});
+    }
+  })();
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    const btn = document.getElementById('btnInstall');
+    if (btn) btn.style.display = 'inline-block';
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    const btn = document.getElementById('btnInstall');
+    if (btn) btn.style.display = 'none';
+    const statusEl = document.getElementById('status');
+    statusEl.style.color = '#188038';
+    statusEl.textContent = 'Aplikasi ALO Pemenuhan OOS Toko berhasil diinstal.';
+  });
+
+  async function installPWA() {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    document.getElementById('btnInstall').style.display = 'none';
+  }
+
+  /* ================= LOGIKA APLIKASI ================= */
+  let resultHeaders = [];
+  let resultRows = [];
+  let wbOOS = null;
+  let wbOH = null;
+  let oosFileName = '';
+  let ohFileName = '';
+
+  const DEFAULT_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwXAHLpWOwWMlP52qUihAgJrMlwPl__Rm6C5v-vy6g8S2Uw4xZ_0SPY4wNOTxf7444YrA/exec';
+  const SAVED_URL_KEY = 'alo_oos_apps_script_url';
+
+  window.addEventListener('DOMContentLoaded', () => {
+    const inputEl = document.getElementById('appsScriptUrl');
+    const saved = localStorage.getItem(SAVED_URL_KEY);
+    inputEl.value = saved || DEFAULT_APPS_SCRIPT_URL;
+    inputEl.addEventListener('change', (e) => {
+      localStorage.setItem(SAVED_URL_KEY, e.target.value.trim() || DEFAULT_APPS_SCRIPT_URL);
+    });
+  });
+
+  function getFormattedDate() {
+    const now = new Date();
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const dd = String(tomorrow.getDate()).padStart(2, '0');
+    const mm = String(tomorrow.getMonth() + 1).padStart(2, '0');
+    const yyyy = tomorrow.getFullYear();
+    return `${dd}-${mm}-${yyyy}`;
+  }
+
+  function getOutputFileName() {
+    return `ALO PEMENUHAN OOS TOKO (${getFormattedDate()})`;
+  }
+
+  function isCellBlank(val) {
+    return val === null || val === undefined || String(val).replace(/\u00A0/g, '').trim() === '';
+  }
+
+  function readWorkbook(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array', raw: true });
+          resolve(workbook);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      reader.onerror = reject;
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  function getSheetRows(workbook, sheetName) {
+    const sheet = workbook.Sheets[sheetName || workbook.SheetNames[0]];
+    return XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', blankrows: false });
+  }
+
+  function findHeaderRowIndex(rows) {
+    const limit = Math.min(rows.length, 20);
+    for (let i = 0; i < limit; i++) {
+      const row = rows[i] || [];
+      const nonEmptyCells = row.filter(c => !isCellBlank(c));
+      if (nonEmptyCells.length >= 3) {
+        const joined = row.map(c => normalizeText(c)).join(' ');
+        if (
+          /\bPLU\b/.test(joined) ||
+          /\bKODE\s*TOKO\b/.test(joined) ||
+          /\bPKM\b/.test(joined) ||
+          /\bSTOK\b/.test(joined) ||
+          /\bOH\b/.test(joined)
+        ) {
+          return i;
+        }
+      }
+    }
+    for (let i = 0; i < limit; i++) {
+      const nonEmpty = (rows[i] || []).filter(c => !isCellBlank(c)).length;
+      if (nonEmpty >= 4) return i;
+    }
+    return 0;
+  }
+
+  function parseNumber(val) {
+    if (isCellBlank(val)) return NaN;
+    const rawStr = String(val).replace(/\u00A0/g, ' ').trim();
+    if (rawStr === '-') return NaN;
+    if (typeof val === 'number') return isFinite(val) ? val : NaN;
+
+    let str = rawStr.replace(/\s+/g, '');
+    if (/^-?\d{1,3}(\.\d{3})*(,\d+)?$/.test(str)) {
+      str = str.replace(/\./g, '').replace(',', '.');
+    } else {
+      str = str.replace(/,/g, '');
+    }
+    const num = Number(str);
+    return isNaN(num) ? NaN : num;
+  }
+
+  function normalizeText(val) {
+    if (val === null || val === undefined) return '';
+    if (typeof val === 'number') {
+      return Number.isInteger(val) ? String(val) : String(val).trim().toUpperCase();
+    }
+    let s = String(val).replace(/\u00A0/g, ' ').trim().toUpperCase();
+    if (/^\d+\.0+$/.test(s)) {
+      s = s.replace(/\.0+$/, '');
+    }
+    if (/^0+\d+$/.test(s)) {
+      s = s.replace(/^0+/, '');
+    }
+    return s;
+  }
+
+  function parseListInput(text) {
+    const tokens = text
+      .split(/[\r\n,;\t ]+/)
+      .map(s => normalizeText(s))
+      .filter(Boolean);
+    return new Set(tokens);
+  }
+
+  function populateSheetSelect(selectEl, workbook) {
+    selectEl.innerHTML = '';
+    if (workbook.SheetNames.length > 1) {
+      workbook.SheetNames.forEach((name, idx) => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = `Sheet ${idx + 1}: ${name}`;
+        selectEl.appendChild(opt);
+      });
+      selectEl.style.display = 'block';
+    } else {
+      selectEl.style.display = 'none';
+    }
+  }
+
+  async function inspectOOSFile() {
+    const file = document.getElementById('fileOOS').files[0];
+    const badge = document.getElementById('oosBadge');
+    const selectEl = document.getElementById('sheetOOS');
+    wbOOS = null;
+    oosFileName = '';
+    selectEl.style.display = 'none';
+
+    if (!file) {
+      badge.style.display = 'none';
+      return;
+    }
+    try {
+      wbOOS = await readWorkbook(file);
+      oosFileName = file.name;
+      populateSheetSelect(selectEl, wbOOS);
+      refreshOOSBadge();
+    } catch (err) {
+      badge.style.display = 'block';
+      badge.style.background = '#fce8e6';
+      badge.style.color = '#c5221f';
+      badge.textContent = `Gagal membaca file OOS: ${err.message}`;
+    }
+  }
+
+  function refreshOOSBadge() {
+    const badge = document.getElementById('oosBadge');
+    if (!wbOOS) return;
+    const sheetName = document.getElementById('sheetOOS').value || wbOOS.SheetNames[0];
+    const rows = getSheetRows(wbOOS, sheetName);
+    const headerIdx = findHeaderRowIndex(rows);
+    const dataCount = Math.max(0, rows.length - headerIdx - 1);
+    const colCount = (rows[headerIdx] || []).length;
+
+    badge.style.display = 'block';
+    badge.style.background = '#e6f4ea';
+    badge.style.color = '#137333';
+    badge.textContent = `Terbaca: ${oosFileName} [${sheetName}] | ${dataCount.toLocaleString('id-ID')} baris | ${colCount} kolom (Header baris ${headerIdx + 1})`;
+  }
+
+  async function inspectOHFile() {
+    const file = document.getElementById('fileOH').files[0];
+    const badge = document.getElementById('ohBadge');
+    const selectEl = document.getElementById('sheetOH');
+    wbOH = null;
+    ohFileName = '';
+    selectEl.style.display = 'none';
+
+    if (!file) {
+      badge.style.display = 'none';
+      return;
+    }
+    try {
+      wbOH = await readWorkbook(file);
+      ohFileName = file.name;
+      populateSheetSelect(selectEl, wbOH);
+      refreshOHBadge();
+    } catch (err) {
+      badge.style.display = 'block';
+      badge.style.background = '#fce8e6';
+      badge.style.color = '#c5221f';
+      badge.textContent = `Gagal membaca file OH: ${err.message}`;
+    }
+  }
+
+  function refreshOHBadge() {
+    const badge = document.getElementById('ohBadge');
+    if (!wbOH) return;
+    const sheetName = document.getElementById('sheetOH').value || wbOH.SheetNames[0];
+    const rows = getSheetRows(wbOH, sheetName);
+    const headerIdx = findHeaderRowIndex(rows);
+    const dataCount = Math.max(0, rows.length - headerIdx - 1);
+    const colCount = (rows[headerIdx] || []).length;
+
+    badge.style.display = 'block';
+    badge.style.background = colCount < 20 ? '#fef7e0' : '#e6f4ea';
+    badge.style.color = colCount < 20 ? '#b06000' : '#137333';
+    badge.textContent = `Terbaca: ${ohFileName} [${sheetName}] | ${dataCount.toLocaleString('id-ID')} baris | ${colCount} kolom` +
+      (colCount < 20 ? ' (Peringatan: jumlah kolom kurang dari 20)' : '');
+  }
+
+  async function processData() {
+    const statusEl = document.getElementById('status');
+
+    if (document.getElementById('fileOOS').files[0] && !wbOOS) {
+      await inspectOOSFile();
+    }
+    if (document.getElementById('fileOH').files[0] && !wbOH) {
+      await inspectOHFile();
+    }
+
+    if (!wbOOS) {
+      statusEl.style.color = '#d93025';
+      statusEl.textContent = 'Mohon upload file OOS Toko terlebih dahulu.';
+      return;
+    }
+
+    if (!wbOH) {
+      statusEl.style.color = '#d93025';
+      statusEl.textContent = 'Mohon upload file OH terlebih dahulu untuk mencocokkan PLU dan nilai OH.';
+      return;
+    }
+
+    const oosSheetName = document.getElementById('sheetOOS').value || wbOOS.SheetNames[0];
+    const ohSheetName = document.getElementById('sheetOH').value || wbOH.SheetNames[0];
+
+    if (oosFileName === ohFileName && oosSheetName === ohSheetName) {
+      statusEl.style.color = '#d93025';
+      statusEl.textContent = 'File/sheet OOS Toko dan File/sheet OH sama. Pastikan memilih file yang berbeda.';
+      return;
+    }
+
+    const oosRows = getSheetRows(wbOOS, oosSheetName);
+    const oosHeaderIdx = findHeaderRowIndex(oosRows);
+    const oosHeader = oosRows[oosHeaderIdx] || [];
+
+    if (oosRows.length <= oosHeaderIdx + 1 || oosHeader.length < 9) {
+      statusEl.style.color = '#d93025';
+      statusEl.textContent = `Struktur file OOS Toko tidak valid (${oosHeader.length} kolom terdeteksi; minimal sampai Kolom I / ke-9).`;
+      return;
+    }
+
+    const allOHPLUs = new Set();
+    const zeroOHPLUs = new Set();
+    let ohTotalRows = 0;
+    let ohMissingCol20 = false;
+
+    const ohRows = getSheetRows(wbOH, ohSheetName);
+    const ohHeaderIdx = findHeaderRowIndex(ohRows);
+    const ohHeader = ohRows[ohHeaderIdx] || [];
+    if (ohHeader.length < 20) {
+      ohMissingCol20 = true;
+    }
+
+    for (let i = ohHeaderIdx + 1; i < ohRows.length; i++) {
+      const row = ohRows[i] || [];
+      const pluOH = normalizeText(row[0]); // Kolom A
+      if (!pluOH) continue;
+      ohTotalRows++;
+      allOHPLUs.add(pluOH);
+      const valCol20 = parseNumber(row[19]); // Kolom ke-20 (index 19)
+      if (valCol20 === 0) {
+        zeroOHPLUs.add(pluOH);
+      }
+    }
+
+    const excludedPLUs = parseListInput(document.getElementById('excludePLU').value);
+    const allowedStores = parseListInput(document.getElementById('manualStores').value);
+    const filterByStore = allowedStores.size > 0;
+
+    const headerRow = [...oosHeader];
+    const qtyPickColIndex = headerRow.length;
+    headerRow.push('QTY PICK');
+
+    const stats = {
+      totalInput: oosRows.length - oosHeaderIdx - 1,
+      dropBlankStok: 0,
+      dropPKM: 0,
+      dropTag: 0,
+      dropNotInOH: 0,
+      dropOHZero: 0,
+      dropExcludePLU: 0,
+      dropStore: 0,
+      dropSelisih: 0,
+      dropQtyZero: 0,
+      kept: 0
+    };
+
+    const matchedZeroOHSample = [];
+    const filtered = [];
+
+    for (let i = oosHeaderIdx + 1; i < oosRows.length; i++) {
+      const row = [...(oosRows[i] || [])];
+      const kodeToko = normalizeText(row[1]); // Kolom B
+      const plu      = normalizeText(row[2]); // Kolom C
+      const tag      = normalizeText(row[4]); // Kolom E
+      const minor    = parseNumber(row[5]);   // Kolom F
+      const pkm      = parseNumber(row[6]);   // Kolom G
+      const rawStok  = row[8];                // Kolom I
+      const stok     = parseNumber(rawStok);
+
+      if (!kodeToko && !plu && isNaN(pkm) && isCellBlank(rawStok)) {
+        stats.totalInput--;
+        continue;
+      }
+
+      if (isCellBlank(rawStok) || isNaN(stok)) { stats.dropBlankStok++; continue; }
+      if (isNaN(pkm) || pkm === 0) { stats.dropPKM++; continue; }
+      if (tag !== 'B') { stats.dropTag++; continue; }
+      if (!plu || !allOHPLUs.has(plu)) { stats.dropNotInOH++; continue; }
+
+      if (zeroOHPLUs.has(plu)) {
+        stats.dropOHZero++;
+        if (matchedZeroOHSample.length < 10 && !matchedZeroOHSample.includes(plu)) {
+          matchedZeroOHSample.push(plu);
+        }
+        continue;
+      }
+
+      if (excludedPLUs.size > 0 && excludedPLUs.has(plu)) { stats.dropExcludePLU++; continue; }
+      if (filterByStore && !allowedStores.has(kodeToko)) { stats.dropStore++; continue; }
+
+      const selisih = pkm - stok;
+      if (selisih < 1) { stats.dropSelisih++; continue; }
+
+      let qtyPick = 0;
+      if (!isNaN(minor) && minor > 0) {
+        qtyPick = Math.floor(selisih / minor) * minor;
+      } else {
+        qtyPick = Math.floor(selisih);
+      }
+
+      if (qtyPick <= 0) {
+        stats.dropQtyZero++;
+        continue;
+      }
+
+      while (row.length < qtyPickColIndex) row.push('');
+      row[qtyPickColIndex] = qtyPick;
+
+      filtered.push(row);
+      stats.kept++;
+    }
+
+    resultHeaders = headerRow;
+    resultRows = filtered;
+
+    const zeroOHListSample = Array.from(zeroOHPLUs).slice(0, 10);
+    const debugText =
+      `Info OH: ${ohTotalRows.toLocaleString('id-ID')} baris PLU dibaca | ` +
+      `${allOHPLUs.size.toLocaleString('id-ID')} PLU unik terdaftar di OH | ` +
+      `${zeroOHPLUs.size.toLocaleString('id-ID')} PLU unik OH = 0` +
+      (zeroOHListSample.length ? ` (contoh: ${zeroOHListSample.join(', ')})` : '') +
+      (matchedZeroOHSample.length ? ` | Terhapus dari OOS: ${matchedZeroOHSample.join(', ')}` : '');
+
+    renderStats(stats, zeroOHPLUs.size, excludedPLUs.size, allowedStores.size, debugText);
+    renderPreview(headerRow, filtered);
+
+    document.getElementById('btnDownload').disabled = filtered.length === 0;
+    document.getElementById('btnSheet').disabled = filtered.length === 0;
+
+    statusEl.style.color = '#188038';
+    statusEl.textContent = `Selesai! ${stats.kept.toLocaleString('id-ID')} baris siap dipenuhi. Nama file (H+1): "${getOutputFileName()}"` +
+      (ohMissingCol20 ? ' | Peringatan: File OH memiliki kurang dari 20 kolom.' : '');
+  }
+
+  function renderStats(s, ohZeroCount, excCount, storeCount, debugText) {
+    const box = document.getElementById('statsBox');
+    const list = document.getElementById('statsList');
+    const debugEl = document.getElementById('debugNote');
+    box.style.display = 'block';
+    list.innerHTML = `
+      <li>Total baris data OOS Toko: <b>${s.totalInput.toLocaleString('id-ID')}</b></li>
+      <li>Dihapus karena Stok Toko (Kol I) blank: <b>${s.dropBlankStok.toLocaleString('id-ID')}</b></li>
+      <li>Dihapus karena PKM Toko (Kol G) = 0 / blank: <b>${s.dropPKM.toLocaleString('id-ID')}</b></li>
+      <li>Dihapus karena bukan Tag B (Kol E): <b>${s.dropTag.toLocaleString('id-ID')}</b></li>
+      <li>Dihapus karena PLU tidak tercantum di OH: <b>${s.dropNotInOH.toLocaleString('id-ID')}</b></li>
+      <li>Dihapus karena OH Kolom ke-20 = 0 (${ohZeroCount} PLU terdeteksi): <b>${s.dropOHZero.toLocaleString('id-ID')}</b></li>
+      <li>Dihapus karena Pengecualian Item Manual (${excCount} PLU): <b>${s.dropExcludePLU.toLocaleString('id-ID')}</b></li>
+      <li>Dihapus karena Kode Toko tidak cocok (${storeCount} toko): <b>${s.dropStore.toLocaleString('id-ID')}</b></li>
+      <li>Dihapus karena (PKM - Stok) &lt; 1: <b>${s.dropSelisih.toLocaleString('id-ID')}</b></li>
+      <li>Dihapus karena QTY PICK = 0: <b>${s.dropQtyZero.toLocaleString('id-ID')}</b></li>
+      <li><span style="color:#188038;"><b>Total Baris Lolos (QTY PICK &gt; 0): ${s.kept.toLocaleString('id-ID')}</b></span></li>
+    `;
+    debugEl.textContent = debugText;
+  }
+
+  function renderPreview(headers, rows) {
+    const wrap = document.getElementById('previewWrap');
+    const table = document.getElementById('previewTable');
+    wrap.style.display = 'block';
+
+    const maxPreview = Math.min(rows.length, 50);
+    let html = '<thead><tr>' + headers.map(h => `<th>${escapeHtml(h)}</th>`).join('') + '</tr></thead><tbody>';
+    for (let i = 0; i < maxPreview; i++) {
+      html += '<tr>' + headers.map((_, j) => `<td>${escapeHtml(rows[i][j] ?? '')}</td>`).join('') + '</tr>';
+    }
+    if (rows.length > maxPreview) {
+      html += `<tr><td colspan="${headers.length}" style="text-align:center;color:#666;">... menampilkan 50 baris pertama dari ${rows.length} baris (semua data ikut saat diunduh/disimpan)</td></tr>`;
+    }
+    html += '</tbody>';
+    table.innerHTML = html;
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function downloadExcel() {
+    const fileName = getOutputFileName();
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([resultHeaders, ...resultRows]);
+    XLSX.utils.book_append_sheet(wb, ws, 'HASIL_ALO');
+    XLSX.writeFile(wb, `${fileName}.xlsx`);
+  }
+
+  async function saveSheet() {
+    const statusEl = document.getElementById('status');
+    const endpoint = document.getElementById('appsScriptUrl').value.trim();
+    const fileName = getOutputFileName();
+
+    if (!endpoint) {
+      statusEl.style.color = '#d93025';
+      statusEl.textContent = 'URL Web App Apps Script kosong.';
+      return;
+    }
+
+    statusEl.style.color = '#1a73e8';
+    statusEl.textContent = `Mengirim "${fileName}" ke Google Sheets...`;
+
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          headers: resultHeaders,
+          rows: resultRows,
+          fileName: fileName
+        })
+      });
+      const data = await res.json();
+      if (data.url) {
+        statusEl.style.color = '#188038';
+        statusEl.innerHTML = `Berhasil disimpan sebagai <b>${escapeHtml(fileName)}</b>! <a href="${data.url}" target="_blank">Buka Google Sheet Hasil</a>`;
+      } else {
+        throw new Error(data.error || 'Respons tidak mengandung URL Sheet');
+      }
+    } catch (err) {
+      statusEl.style.color = '#d93025';
+      statusEl.textContent = 'Gagal menyimpan ke Sheets dari GitHub: ' + err.message;
+    }
+  }
+</script>
+</body>
+</html>

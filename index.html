@@ -91,7 +91,7 @@
   <div class="card" style="margin-bottom: 16px;">
     <label>5. URL Apps Script Endpoint (Untuk Simpan ke Google Sheets)</label>
     <input type="text" id="appsScriptUrl" value="https://script.google.com/macros/s/AKfycbwXAHLpWOwWMlP52qUihAgJrMlwPl__Rm6C5v-vy6g8S2Uw4xZ_0SPY4wNOTxf7444YrA/exec">
-    <div class="hint">Sudah terisi link Web App Anda. Bisa diganti sewaktu-waktu jika ada deployment baru.</div>
+    <div class="hint">Pembulatan QTY PICK: <b>Math.round((PKM - STOK) / MINOR) * MINOR</b> (hasil &le; 0 dihapus).</div>
   </div>
 
   <div class="actions">
@@ -483,11 +483,19 @@
         continue;
       }
 
+      // 1. Stok Toko (Kolom I): yang blank dihapus; nilai < 1 (termasuk 0 & minus) tetap diikutkan
       if (isCellBlank(rawStok) || isNaN(stok)) { stats.dropBlankStok++; continue; }
+
+      // 2. Hapus PKM toko (Kolom G) yang 0 atau blank
       if (isNaN(pkm) || pkm === 0) { stats.dropPKM++; continue; }
+
+      // 3. Hapus semua baris kecuali TAG B (Kolom E)
       if (tag !== 'B') { stats.dropTag++; continue; }
+
+      // 4a. Jika PLU tidak tercantum di OH (Kolom A) -> hapus baris
       if (!plu || !allOHPLUs.has(plu)) { stats.dropNotInOH++; continue; }
 
+      // 4b. Jika PLU ada di OH dengan kolom ke-20 = 0 -> hapus baris
       if (zeroOHPLUs.has(plu)) {
         stats.dropOHZero++;
         if (matchedZeroOHSample.length < 10 && !matchedZeroOHSample.includes(plu)) {
@@ -496,17 +504,22 @@
         continue;
       }
 
+      // 5. Hapus jika PLU ada di pengecualian manual
       if (excludedPLUs.size > 0 && excludedPLUs.has(plu)) { stats.dropExcludePLU++; continue; }
+
+      // 6. Cocokkan Kode Toko manual (jika diisi)
       if (filterByStore && !allowedStores.has(kodeToko)) { stats.dropStore++; continue; }
 
+      // 7a. Jika PKM - STOK < 1 maka hapus baris
       const selisih = pkm - stok;
       if (selisih < 1) { stats.dropSelisih++; continue; }
 
+      // 7b. Hitung QTY PICK dengan pembulatan ke terdekat (Math.round) kelipatan MINOR
       let qtyPick = 0;
       if (!isNaN(minor) && minor > 0) {
-        qtyPick = Math.floor(selisih / minor) * minor;
+        qtyPick = Math.round(selisih / minor) * minor;
       } else {
-        qtyPick = Math.floor(selisih);
+        qtyPick = Math.round(selisih);
       }
 
       if (qtyPick <= 0) {

@@ -70,7 +70,7 @@
       <input type="file" id="fileOH" accept=".xlsx,.xls,.csv" onchange="inspectOHFile()">
       <select id="sheetOH" style="display:none;" onchange="refreshOHBadge()"></select>
       <div id="ohBadge" class="file-badge"></div>
-      <div class="hint">Kolom acuan: <b>A</b>=PLU, <b>Kolom ke-20 (T)</b>=Nilai OH (PLU tidak tercantum atau OH = 0 akan dihapus)</div>
+      <div class="hint">Kolom acuan: <b>A</b>=PLU, <b>Kolom ke-9 (I)</b>=C2, <b>Kolom ke-20 (T)</b>=Nilai OH</div>
     </div>
   </div>
 
@@ -91,7 +91,7 @@
   <div class="card" style="margin-bottom: 16px;">
     <label>5. URL Apps Script Endpoint (Untuk Simpan ke Google Sheets)</label>
     <input type="text" id="appsScriptUrl" value="https://script.google.com/macros/s/AKfycbwXAHLpWOwWMlP52qUihAgJrMlwPl__Rm6C5v-vy6g8S2Uw4xZ_0SPY4wNOTxf7444YrA/exec">
-    <div class="hint">Pembulatan QTY PICK: <b>Math.round((PKM - STOK) / MINOR) * MINOR</b> (hasil &le; 0 dihapus).</div>
+    <div class="hint">Output Excel mencakup 2 sheet: <b>HASIL_ALO</b> dan <b>FORMAT_PICK</b>. Pembulatan QTY PICK: <b>Math.round((PKM - STOK) / MINOR) * MINOR</b>.</div>
   </div>
 
   <div class="actions">
@@ -160,8 +160,17 @@
   }
 
   /* ================= LOGIKA APLIKASI ================= */
+  const FORMAT_PICK_HEADERS = [
+    'DC_DEPO', 'PLU', 'KD_STORE', 'NAMA_STORE', 'TAG',
+    'PKM_TOKO', 'ON_HAND_TK', 'C2', 'LOKASI',
+    'QTY_PB', 'RP_PB', 'QTY_PICK', 'RP_PICK', 'QTY_SHIP', 'RP_SHIP',
+    'SL_QTY', 'SL_RP', 'ITEM_PB', 'ITEM_PICK', 'ITEM_SHIP'
+  ];
+
   let resultHeaders = [];
   let resultRows = [];
+  let formatPickRows = [];
+  let ohMetaByPLU = new Map(); // plu -> { dcDepo, lokasi, c2 }
   let wbOOS = null;
   let wbOH = null;
   let oosFileName = '';
@@ -378,6 +387,50 @@
       (colCount < 20 ? ' (Peringatan: jumlah kolom kurang dari 20)' : '');
   }
 
+  function findColumnIndex(headerRow, candidates) {
+    for (let j = 0; j < headerRow.length; j++) {
+      const h = normalizeText(headerRow[j]).replace(/[^A-Z0-9]/g, '');
+      if (candidates.includes(h)) return j;
+    }
+    return -1;
+  }
+
+  function buildFormatPickRow(oosRow, headerRow, qtyPick) {
+    const descIdx = findColumnIndex(headerRow, ['DESCP', 'DESC', 'NAMASTORE', 'NAMAITEM', 'NAMA']);
+    const namaItem = descIdx >= 0 ? String(oosRow[descIdx] ?? '').trim() : String(oosRow[3] ?? '').trim();
+
+    const plu = normalizeText(oosRow[2]); // Kolom C
+    const kdStore = String(oosRow[1] ?? '').trim(); // Kolom B
+    const tag = String(oosRow[4] ?? '').trim(); // Kolom E
+    const pkmVal = parseNumber(oosRow[6]); // Kolom G
+    const stokVal = parseNumber(oosRow[8]); // Kolom I
+
+    const meta = ohMetaByPLU.get(plu) || { dcDepo: '', lokasi: '', c2: 0 };
+
+    return [
+      meta.dcDepo,
+      plu,
+      kdStore,
+      namaItem,
+      tag,
+      isNaN(pkmVal) ? 0 : pkmVal,
+      isNaN(stokVal) ? 0 : stokVal,
+      meta.c2,
+      meta.lokasi,
+      0,
+      0,
+      qtyPick,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ];
+  }
+
   async function processData() {
     const statusEl = document.getElementById('status');
 
@@ -421,6 +474,7 @@
 
     const allOHPLUs = new Set();
     const zeroOHPLUs = new Set();
+    ohMetaByPLU = new Map();
     let ohTotalRows = 0;
     let ohMissingCol20 = false;
 
@@ -431,12 +485,28 @@
       ohMissingCol20 = true;
     }
 
+    const dcIdx = findColumnIndex(ohHeader, ['DCDEPO', 'DC', 'DEPO']);
+    const locIdx = findColumnIndex(ohHeader, ['LOKASI', 'LOC', 'LOK']);
+
     for (let i = ohHeaderIdx + 1; i < ohRows.length; i++) {
       const row = ohRows[i] || [];
       const pluOH = normalizeText(row[0]); // Kolom A
       if (!pluOH) continue;
       ohTotalRows++;
       allOHPLUs.add(pluOH);
+
+      const c2Raw = row[8]; // Kolom ke-9 (Kolom I / index 8) pada file OH
+      const c2Parsed = parseNumber(c2Raw);
+      const c2Val = !isNaN(c2Parsed) ? c2Parsed : (isCellBlank(c2Raw) ? 0 : String(c2Raw).trim());
+
+      if (!ohMetaByPLU.has(pluOH)) {
+        ohMetaByPLU.set(pluOH, {
+          dcDepo: dcIdx >= 0 ? String(row[dcIdx] ?? '').trim() : '',
+          lokasi: locIdx >= 0 ? String(row[locIdx] ?? '').trim() : '',
+          c2: c2Val
+        });
+      }
+
       const valCol20 = parseNumber(row[19]); // Kolom ke-20 (index 19)
       if (valCol20 === 0) {
         zeroOHPLUs.add(pluOH);
@@ -467,6 +537,7 @@
 
     const matchedZeroOHSample = [];
     const filtered = [];
+    const pickSheetData = [];
 
     for (let i = oosHeaderIdx + 1; i < oosRows.length; i++) {
       const row = [...(oosRows[i] || [])];
@@ -531,11 +602,13 @@
       row[qtyPickColIndex] = qtyPick;
 
       filtered.push(row);
+      pickSheetData.push(buildFormatPickRow(row, oosHeader, qtyPick));
       stats.kept++;
     }
 
     resultHeaders = headerRow;
     resultRows = filtered;
+    formatPickRows = pickSheetData;
 
     const zeroOHListSample = Array.from(zeroOHPLUs).slice(0, 10);
     const debugText =
@@ -552,7 +625,7 @@
     document.getElementById('btnSheet').disabled = filtered.length === 0;
 
     statusEl.style.color = '#188038';
-    statusEl.textContent = `Selesai! ${stats.kept.toLocaleString('id-ID')} baris siap dipenuhi. Nama file (H+1): "${getOutputFileName()}"` +
+    statusEl.textContent = `Selesai! ${stats.kept.toLocaleString('id-ID')} baris siap dipenuhi (2 sheet: HASIL_ALO & FORMAT_PICK). Nama file (H+1): "${getOutputFileName()}"` +
       (ohMissingCol20 ? ' | Peringatan: File OH memiliki kurang dari 20 kolom.' : '');
   }
 
@@ -601,8 +674,13 @@
   function downloadExcel() {
     const fileName = getOutputFileName();
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([resultHeaders, ...resultRows]);
-    XLSX.utils.book_append_sheet(wb, ws, 'HASIL_ALO');
+
+    const wsMain = XLSX.utils.aoa_to_sheet([resultHeaders, ...resultRows]);
+    XLSX.utils.book_append_sheet(wb, wsMain, 'HASIL_ALO');
+
+    const wsPick = XLSX.utils.aoa_to_sheet([FORMAT_PICK_HEADERS, ...formatPickRows]);
+    XLSX.utils.book_append_sheet(wb, wsPick, 'FORMAT_PICK');
+
     XLSX.writeFile(wb, `${fileName}.xlsx`);
   }
 
@@ -627,6 +705,8 @@
         body: JSON.stringify({
           headers: resultHeaders,
           rows: resultRows,
+          pickHeaders: FORMAT_PICK_HEADERS,
+          pickRows: formatPickRows,
           fileName: fileName
         })
       });
